@@ -16,9 +16,9 @@ else:  # Support `python backend/app.py` from the project root on Windows.
     from config import ALLOWED_FORMATS_BY_EXTENSION, MAX_IMAGE_PIXELS, MAX_UPLOAD_BYTES, allowed_origins
 
 try:
-    from .detector import DetectorUnavailable, detector_enabled, score_image
+    from .detector import DetectorUnavailable, detector_enabled, detector_state, preload_detector, score_image
 except ImportError:  # Support `python backend/app.py` from the project root.
-    from detector import DetectorUnavailable, detector_enabled, score_image
+    from detector import DetectorUnavailable, detector_enabled, detector_state, preload_detector, score_image
 
 
 app = Flask(__name__)
@@ -45,6 +45,13 @@ def handle_unexpected_error(error: Exception):
 @app.route("/health", methods=["GET"])
 def health():
     return jsonify({"status": "ok", "detector": "smaug_configured" if detector_enabled() else "not_configured"})
+
+
+@app.route("/ready", methods=["GET"])
+def readiness():
+    state = detector_state()
+    ready = state in {"disabled", "ready"}
+    return jsonify({"status": "ready" if ready else "not_ready", "detector": state}), 200 if ready else 503
 
 
 @app.route("/analyze", methods=["POST"])
@@ -131,4 +138,5 @@ def analyze():
 
 if __name__ == "__main__":
     # Debug mode stays off. Use a production WSGI server when deploying.
+    preload_detector(app.logger)
     app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5000")), debug=False)
