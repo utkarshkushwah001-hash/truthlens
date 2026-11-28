@@ -32,6 +32,13 @@ class TruthLensApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["detector"], "not_configured")
 
+    def test_readiness_reports_detector_state(self):
+        for state, status in (("disabled", 200), ("pending", 503), ("unavailable", 503), ("ready", 200)):
+            with self.subTest(state=state), patch("backend.app.detector_state", return_value=state):
+                response = self.client.get("/ready")
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.get_json()["detector"], state)
+
     def test_valid_image_is_inconclusive_without_fake_score(self):
         with patch.dict(os.environ, {"TRUTHLENS_DETECTOR": "off"}):
             response = self.client.post(

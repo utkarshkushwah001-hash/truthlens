@@ -128,3 +128,9 @@ Set `TRUTHLENS_ALLOWED_ORIGINS` to the deployed frontend origin. Serve the stati
 - Smaug's model score is an estimate, not calibrated probability or proof of authorship/provenance. Model rankings vary across datasets and new generators may evade detectors.
 - A detector that performs well on one dataset can fail on unseen generators, edits, resizing, screenshots, or recompression. Do not use the result as the sole basis for decisions about a person or their work.
 
+
+### API startup and readiness
+
+When Smaug is enabled, the Waitress launcher (`python -m backend.serve`) loads the model before accepting requests and logs the initialization time. The initial model download can extend startup. Each server process keeps its own model instance in memory. A failed load is cached until the process restarts.
+
+`GET /health` reports API liveness. `GET /ready` returns HTTP 200 when Smaug is loaded or when the API is running in validation-only mode. It returns HTTP 503 when the configured model is pending or unavailable. WSGI servers that import the Flask app directly must call `preload_detector` in their worker startup hook to preload the model.

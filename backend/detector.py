@@ -7,6 +7,7 @@ import math
 import os
 import sys
 import threading
+from time import perf_counter
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,30 @@ def _load_model() -> Any:
         except Exception as error:
             _model_error = error
             raise DetectorUnavailable(_friendly_error(error)) from error
+
+
+def detector_state() -> str:
+    """Report cached model state without loading weights."""
+    if not detector_enabled():
+        return "disabled"
+    if _model is not None:
+        return "ready"
+    if _model_error is not None:
+        return "unavailable"
+    return "pending"
+
+
+def preload_detector(logger: Any) -> None:
+    """Load the configured model before the server accepts uploads."""
+    if not detector_enabled():
+        return
+    started = perf_counter()
+    try:
+        _load_model()
+    except DetectorUnavailable:
+        logger.exception("Smaug initialization failed after %.2f seconds", perf_counter() - started)
+    else:
+        logger.info("Smaug initialized in %.2f seconds", perf_counter() - started)
 
 
 def score_image(image: Image.Image) -> float:
