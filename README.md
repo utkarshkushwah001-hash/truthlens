@@ -10,6 +10,8 @@ Existing CIFAKE experiments are retained in `benchmarks/`. On the reported sampl
 
 ## Features
 
+For the combined photo and writing site, see [standalone setup and verification](docs/SMaug-audit.md). The image-only setup below needs no text checkpoints.
+
 - Responsive image upload with selection, drag-and-drop, local preview, and upload progress.
 - In-memory validation of MIME type, filename extension, decoded image format, file size, and pixel dimensions.
 - Consistent JSON errors, restricted CORS, and no upload persistence.
@@ -19,7 +21,7 @@ Existing CIFAKE experiments are retained in `benchmarks/`. On the reported sampl
 ## Technology
 
 - Python 3.12, Flask, Flask-CORS, Pillow, python-dotenv, Waitress.
-- HTML, Tailwind CSS CDN, and vanilla JavaScript.
+- HTML, local CSS, and vanilla JavaScript.
 - Standard-library `unittest` suite.
 
 ## Repository layout
@@ -38,36 +40,33 @@ docs/          Evaluation, security, dataset, and architecture notes
 Run from the project root in PowerShell. These commands use the venv interpreter directly, so PowerShell script activation policy does not need to change.
 
 ```powershell
-Set-Location 'C:\Users\utkar\Downloads\truthlens\truthlens-main'
 py -3.12 -m venv .venv
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
 & .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Edit `.env` only when the frontend origin or port changes. `.env` is ignored by Git; `.env.example` contains local, non-secret defaults.
+The example starts in validation-only mode. Enable Smaug explicitly after installing its runtime. `.env` is ignored by Git; `.env.example` contains local, non-secret defaults.
 
-The detector runtime is optional because it installs PyTorch and downloads roughly 910 MB of model files on first inference. To enable it, install the optional runtime and ensure the generated `.env` contains `TRUTHLENS_DETECTOR=smaug`:
+The detector runtime is optional because it installs PyTorch and downloads roughly 910 MB of model files on first startup. To enable it, install the optional runtime and ensure the generated `.env` contains `TRUTHLENS_DETECTOR=smaug`:
 
 ```powershell
 & .\.venv\Scripts\python.exe -m pip install -r backend\detector-requirements.txt
 ```
 
-The detector runs locally on CPU or a supported NVIDIA GPU; uploaded images are not sent to a model API. The first inference needs internet access to download the pinned model revision and enough free disk space. Its weights use an Apache 2.0 license. The publisher reports strong results on OpenFake and CommunityForensics datasets, but those are publisher-run results, not independent validation for this project's users.
+The detector runs locally on CPU or a supported NVIDIA GPU; uploaded images are not sent to a model API. The first startup needs internet access to download the pinned model revision and enough free disk space. Its weights use an Apache 2.0 license. The publisher reports strong results on OpenFake and CommunityForensics datasets, but those are publisher-run results, not independent validation for this project's users.
 
 ## Run locally
 
 Start the Flask development server in one PowerShell window:
 
 ```powershell
-Set-Location 'C:\Users\utkar\Downloads\truthlens\truthlens-main'
 & .\.venv\Scripts\python.exe backend\app.py
 ```
 
 Serve the frontend in a second window:
 
 ```powershell
-Set-Location 'C:\Users\utkar\Downloads\truthlens\truthlens-main'
 py -3.12 -m http.server 5500 --directory frontend
 ```
 
@@ -85,7 +84,6 @@ Set `TRUTHLENS_ALLOWED_ORIGINS` in `.env` to a comma-separated list of exact `ht
 ## Tests
 
 ```powershell
-Set-Location 'C:\Users\utkar\Downloads\truthlens\truthlens-main'
 & .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
@@ -93,7 +91,7 @@ Set-Location 'C:\Users\utkar\Downloads\truthlens\truthlens-main'
 
 `POST /analyze` accepts one multipart file in the `image` field. With `TRUTHLENS_DETECTOR=smaug` and the optional runtime installed, valid files receive HTTP 200 with a `model_estimate` result, verdict, and raw AI score. When detection is disabled, valid files return `inconclusive`. Missing runtime/model errors return HTTP 503. Unsupported format or mismatched MIME/extension receives HTTP 415; malformed image data receives HTTP 400; oversized requests or images receive HTTP 413. API errors are JSON. Files are decoded and scored in memory; uploads are not written to `backend/uploads/` or sent to a third-party inference service.
 
-Limits are 10 MB per request and 40 megapixels per image. The client-side checks improve usability; the backend independently validates all upload data.
+Limits are 10 MiB per file plus 64 KiB for multipart framing and 40 megapixels per image. The client-side checks improve usability; the backend independently validates all upload data.
 
 ## Reproducible detector evaluation
 
@@ -113,7 +111,6 @@ See [detector evaluation](docs/DETECTOR_EVALUATION.md), [dataset splits](docs/DA
 For a Windows-hosted API, Waitress is included as a production WSGI server. Start it behind a TLS-terminating reverse proxy, and keep it bound to loopback when the proxy runs on the same machine:
 
 ```powershell
-Set-Location 'C:\Users\utkar\Downloads\truthlens\truthlens-main'
 & .\.venv\Scripts\python.exe backend\serve.py
 ```
 
@@ -128,3 +125,9 @@ Set `TRUTHLENS_ALLOWED_ORIGINS` to the deployed frontend origin. Serve the stati
 - Smaug's model score is an estimate, not calibrated probability or proof of authorship/provenance. Model rankings vary across datasets and new generators may evade detectors.
 - A detector that performs well on one dataset can fail on unseen generators, edits, resizing, screenshots, or recompression. Do not use the result as the sole basis for decisions about a person or their work.
 
+
+### API startup and readiness
+
+When Smaug is enabled, the Waitress launcher (`python -m backend.serve`) loads the model before accepting requests and logs the initialization time. The initial model download can extend startup. Each server process keeps its own model instance in memory. A failed load is cached until the process restarts.
+
+`GET /health` reports API liveness. `GET /ready` returns HTTP 200 when Smaug is loaded or when the API is running in validation-only mode. It returns HTTP 503 when the configured model is pending or unavailable. WSGI servers that import the Flask app directly must call `preload_detector` in their worker startup hook to preload the model.

@@ -11,18 +11,21 @@ from PIL import Image, UnidentifiedImageError
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 if __package__:
+    from .image_evidence import inspect_image
     from .config import ALLOWED_FORMATS_BY_EXTENSION, MAX_IMAGE_PIXELS, MAX_UPLOAD_BYTES, allowed_origins
 else:  # Support `python backend/app.py` from the project root on Windows.
+    from image_evidence import inspect_image
     from config import ALLOWED_FORMATS_BY_EXTENSION, MAX_IMAGE_PIXELS, MAX_UPLOAD_BYTES, allowed_origins
 
 try:
-    from .detector import DetectorUnavailable, detector_enabled, score_image
+    from .detector import DetectorUnavailable, detector_enabled, detector_state, preload_detector, score_image
 except ImportError:  # Support `python backend/app.py` from the project root.
-    from detector import DetectorUnavailable, detector_enabled, score_image
+    from detector import DetectorUnavailable, detector_enabled, detector_state, preload_detector, score_image
 
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+# Bound multipart framing separately so a full 10 MiB file can be submitted.
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES + 64 * 1024
 CORS(app, resources={r"/analyze": {"origins": allowed_origins()}})
 
 
@@ -45,6 +48,13 @@ def handle_unexpected_error(error: Exception):
 @app.route("/health", methods=["GET"])
 def health():
     return jsonify({"status": "ok", "detector": "smaug_configured" if detector_enabled() else "not_configured"})
+
+
+@app.route("/ready", methods=["GET"])
+def readiness():
+    state = detector_state()
+    ready = state in {"disabled", "ready"}
+    return jsonify({"status": "ready" if ready else "not_ready", "detector": state}), 200 if ready else 503
 
 
 @app.route("/analyze", methods=["POST"])
@@ -79,12 +89,16 @@ def analyze():
                 return jsonify({"error": "File content is not a supported raster image."}), 415
             if width < 1 or height < 1 or width * height > MAX_IMAGE_PIXELS:
                 return jsonify({"error": "Image dimensions are invalid or exceed the 40-megapixel limit."}), 413
+            if detector_enabled() and max(width, height) > 64 * min(width, height):
+                return jsonify({"error": "Image is too panoramic for Smaug. Crop it before uploading."}), 413
             image.load()
+            evidence = inspect_image(image, request.form.get("domain"))
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         return jsonify({"error": "The file could not be decoded as a valid image."}), 400
 
     # Do not persist uploads. The optional detector scores the decoded image in memory.
     result = {
+        "forensics": evidence,
         "status": "inconclusive",
         "verdict": "Inconclusive",
         "message": "The image passed file validation, but the AI-image detector is not configured.",
@@ -103,16 +117,15 @@ def analyze():
 
     if detector_enabled():
         try:
-            with Image.open(io.BytesIO(raw)) as image:
-                probability_ai = score_image(image)
-        except DetectorUnavailable as error:
-            return jsonify({"error": str(error), "detector": "unavailable"}), 503
-        try:
             threshold = float(os.getenv("TRUTHLENS_AI_THRESHOLD", "0.5"))
         except ValueError:
             return jsonify({"error": "TRUTHLENS_AI_THRESHOLD must be a number from 0 to 1.", "detector": "unavailable"}), 503
         if not math.isfinite(threshold) or not 0.0 <= threshold <= 1.0:
             return jsonify({"error": "TRUTHLENS_AI_THRESHOLD must be a number from 0 to 1.", "detector": "unavailable"}), 503
+        try:
+            probability_ai = score_image(image)
+        except DetectorUnavailable as error:
+            return jsonify({"error": str(error), "detector": "unavailable"}), 503
         verdict = "Likely AI-generated" if probability_ai >= threshold else "Likely real"
         result.update({
             "status": "model_estimate",
@@ -131,4 +144,5 @@ def analyze():
 
 if __name__ == "__main__":
     # Debug mode stays off. Use a production WSGI server when deploying.
+    preload_detector(app.logger)
     app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5000")), debug=False)
