@@ -149,6 +149,39 @@ class TruthLensApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_full_size_file_with_multipart_overhead(self):
+        from backend.config import MAX_UPLOAD_BYTES
+        payload = png_bytes().ljust(MAX_UPLOAD_BYTES, b"\0")
+        response = self.client.post("/analyze", data={"image": (io.BytesIO(payload), "full.png")})
+        self.assertEqual(response.status_code, 200)
+        response.close()
+
+    def test_extreme_aspect_ratio_is_rejected_before_smaug_resizes(self):
+        stream = io.BytesIO()
+        Image.new("RGB", (5000, 1)).save(stream, "PNG")
+        stream.seek(0)
+        with patch.dict(os.environ, TRUTHLENS_DETECTOR="smaug"), patch("backend.app.score_image") as score:
+            response = self.client.post("/analyze", data={"image": (stream, "strip.png")})
+        self.assertEqual(response.status_code, 413)
+        score.assert_not_called()
+
+    def test_invalid_threshold_skips_inference(self):
+        with patch.dict(os.environ, TRUTHLENS_DETECTOR="smaug", TRUTHLENS_AI_THRESHOLD="nan"), \
+                patch("backend.app.score_image") as score:
+            response = self.client.post("/analyze", data={"image": (io.BytesIO(png_bytes()), "test.png")})
+        self.assertEqual(response.status_code, 503)
+        score.assert_not_called()
+
+    def test_user_domain_does_not_override_threshold(self):
+        with patch.dict(os.environ, TRUTHLENS_DETECTOR="smaug", TRUTHLENS_AI_THRESHOLD="0.7"), \
+                patch("backend.app.score_image", return_value=0.65):
+            response = self.client.post("/analyze", data={
+                "image": (io.BytesIO(png_bytes()), "test.png"), "domain": "mixed",
+            })
+        self.assertEqual(response.json["verdict"], "Likely real")
+        self.assertEqual(response.json["forensics"]["domain"], "mixed")
+        self.assertIsNone(response.json["forensics"]["signals"]["frequency"]["high_frequency_power_fraction"])
+
     def test_api_method_errors_are_json(self):
         response = self.client.get("/analyze")
         self.assertEqual(response.status_code, 405)

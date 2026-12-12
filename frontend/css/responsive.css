@@ -1,0 +1,60 @@
+body { overflow-wrap: anywhere; }
+.container { padding-inline: clamp(1rem, 4vw, 4rem); }
+.tool-main, .upload-layout > *, .choices > *, fieldset, fieldset > *, .preview-meta {
+  min-width: 0;
+}
+fieldset { grid-template-columns: minmax(0, 1fr); margin-inline: 0; }
+#controls, #result, #examples { max-width: 62rem; }
+#result { line-height: 1.55; }
+#result p, #result details, #examples section { margin-block: 1rem; }
+#examples blockquote { margin-inline: 1rem; }
+#result ul { padding-inline-start: 1.3em; }
+#result li + li { margin-top: .8rem; }
+textarea, input[type=file], #domain, progress {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+textarea, input[type=file], #domain { font-size: max(1rem, 16px); }
+textarea { line-height: 1.5; resize: vertical; }
+details label { display: block; margin-block: .5rem; }
+summary { padding-block: .75rem; cursor: pointer; }
+input[type=file] { min-height: 48px; text-overflow: ellipsis; }
+input[type=file]::file-selector-button { min-height: 44px; cursor: pointer; }
+#shotName:empty { display: none; }
+.preview-sheet__head { flex-wrap: wrap; }
+#previewMeta, .metadata-row dd { overflow-wrap: anywhere; }
+#domain { display: block; margin-block: .5rem 1rem; min-height: 48px; }
+.button {
+  max-width: 100%;
+  padding: .75rem 1rem;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.15;
+}
+.button[hidden], [hidden] { display: none !important; }
+#viewResult { margin-block: .75rem; }
+:focus-visible { outline: 3px solid var(--color-focus, #63f9d3); outline-offset: 3px; }
+:is(input, textarea, select, summary, button, a) { scroll-margin-block: 1rem; }
+.result-verdict { max-width: none; font-size: clamp(1.75rem, 4vw, 4rem); }
+@media (max-width: 40rem) {
+  .screen-heading h1, .tool-main > h1 { font-size: clamp(1.8rem, 8vw, 3rem); }
+  .screen-heading { margin-bottom: 1.5rem; }
+  .choices { grid-template-columns: minmax(0, 1fr); }
+  .button { width: 100%; }
+  .result-sheet { gap: 1.25rem; padding: 1rem; }
+  .result-verdict { font-size: clamp(1.3rem, 6vw, 2rem); }
+  .metadata-row { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .preview-frame img, #preview img { max-height: 50svh; object-fit: contain; }
+  #result { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root *, :root *::before, :root *::after {
+    animation: none !important;
+    transition: none !important;
+    transition-duration: 0s !important;
+  }
+  .scanning img { filter: none !important; }
+  .scanning::before, .scanning::after { display: none !important; }
+}

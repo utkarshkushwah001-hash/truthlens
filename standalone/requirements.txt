@@ -1,0 +1,5 @@
+-r ../backend/requirements.txt
+torch==2.14.1
+transformers==5.22.2
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.32.0

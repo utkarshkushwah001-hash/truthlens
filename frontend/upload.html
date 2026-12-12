@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Sofia+Sans+Extra+Condensed:wght@200;400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="css/responsive.css">
 </head>
 <body class="page page--tool">
   <header class="site-header">
@@ -113,7 +114,7 @@
     previewImage.replaceChildren(image);
     previewImage.hidden = false;
     previewPlaceholder.hidden = true;
-    previewMeta.textContent = (file.size / 1024).toFixed(1) + ' KB';
+    previewMeta.textContent = file.name + ' · ' + (file.size / 1024).toFixed(1) + ' KB';
   }
 
   fileInput.addEventListener('change', () => displayFile(fileInput.files && fileInput.files[0]));
@@ -192,7 +193,7 @@
       fileError.textContent = 'The selected file is not supported or exceeds 10 MB.';
       return;
     }
-    startBtn.disabled = true;
+    fileInput.disabled = dropZone.disabled = startBtn.disabled = true;
     startBtn.textContent = 'Validating…';
     status.textContent = 'Connecting to the TruthLens backend…';
     progressContainer.classList.remove('hidden');
@@ -207,12 +208,12 @@
       status.textContent = error.message || 'Could not connect to the TruthLens backend.';
       progressContainer.classList.add('hidden');
     } finally {
-      startBtn.disabled = false;
+      fileInput.disabled = dropZone.disabled = startBtn.disabled = false;
       startBtn.textContent = 'Validate image';
     }
   });
 
-  window.addEventListener('pagehide', clearPreview);
+  window.addEventListener('pagehide', event => { if (!event.persisted) clearPreview(); });
 })();
 </script>
 </body>

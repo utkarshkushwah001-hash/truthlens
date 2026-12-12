@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="TruthLens image validation result, file metadata, and local model estimate.">
+  <title>Validation result: TruthLens</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@300;400;500;600&family=Sofia+Sans+Extra+Condensed:wght@200;400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/site.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+</head>
+<body class="page page--tool">
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="wordmark" href="index.html" aria-label="TruthLens home">TruthLens</a>
+      <p class="header-note">Image validation</p>
+    </div>
+  </header>
+  <main class="container tool-main">
+    <div class="screen-heading">
+      <p class="page-note">Image workspace / 03</p>
+      <h1>Image validation result.</h1>
+    </div>
+    <section class="result-sheet" aria-labelledby="verdict">
+      <div class="result-summary">
+        <h2 id="verdict" class="result-verdict">Inconclusive</h2>
+        <p id="message" class="result-message">Your analysis result will appear here.</p>
+        <p class="result-caution">This is a detector estimate, not proof of origin. Edited images and unfamiliar generators may be misclassified. The AI score is not calibrated confidence.</p>
+      </div>
+      <dl class="metadata-list">
+        <div class="metadata-row">
+          <dt>AI detection</dt>
+          <dd id="detection">Not configured</dd>
+        </div>
+        <div class="metadata-row">
+          <dt>AI model score</dt>
+          <dd id="probability">Not available</dd>
+        </div>
+        <div class="metadata-row">
+          <dt>Format</dt>
+          <dd id="format">Not available</dd>
+        </div>
+        <div class="metadata-row">
+          <dt>Dimensions</dt>
+          <dd id="dimensions">Not available</dd>
+        </div>
+        <div class="metadata-row">
+          <dt>File size</dt>
+          <dd id="size">Not available</dd>
+        </div>
+      </dl>
+    </section>
+    <a class="button button--quiet result-again" href="upload.html">Validate another image</a>
+  </main>
+<script>
+(() => {
+  try {
+    const raw = sessionStorage.getItem('truthlensResult');
+    if (!raw) return;
+    const result = JSON.parse(raw);
+    const checks = result.checks || {};
+    const detectionAvailable = ['model_estimate', 'validated'].includes(checks.ai_image_detection);
+    document.getElementById('verdict').textContent = detectionAvailable
+      ? (result.verdict || 'Inconclusive')
+      : 'Inconclusive: detector not configured';
+    document.getElementById('message').textContent = detectionAvailable
+      ? (result.message || 'No detector response message was provided.')
+      : 'Install and enable the local Smaug detector to get an AI-generated or likely-real estimate.';
+    const meta = result.metadata || {};
+    document.getElementById('format').textContent = meta.format || 'Not available';
+    document.getElementById('dimensions').textContent = meta.width && meta.height ? meta.width + ' × ' + meta.height : 'Not available';
+    document.getElementById('size').textContent = typeof meta.file_size_kb === 'number' ? meta.file_size_kb + ' KB' : 'Not available';
+    document.getElementById('detection').textContent = checks.ai_image_detection === 'model_estimate' ? (result.detector || 'Model estimate') : (checks.ai_image_detection === 'not_configured' ? 'Not configured' : (checks.ai_image_detection || 'Unknown'));
+    document.getElementById('probability').textContent = typeof result.probability_ai === 'number' ? (result.probability_ai * 100).toFixed(1) + '% (model score)' : 'Not available';
+  } catch (_) {
+    document.getElementById('message').textContent = 'The saved validation response could not be read. Please upload the image again.';
+  }
+})();
+</script>
+</body>
+</html>
