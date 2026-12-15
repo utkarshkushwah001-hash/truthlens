@@ -1,6 +1,0 @@
-# Install separately from lightweight API dependencies when enabling Smaug.
-sentence-transformers[image]==6.2.0
-transformers==5.22.2
-huggingface_hub==1.33.0
-torch==2.14.1
-torchvision==0.29.1
